@@ -20,24 +20,31 @@ const createState = <Value>(
   store: Store,
   atom: Atom<Value>,
   value: Value,
-): State<Value> => [
-  value,
-  store,
-  atom,
-  (callback) => {
-    const unsub = store.sub(atom, callback)
-    let needsRerender = true
-    try {
-      needsRerender = !Object.is(value, store.get(atom))
-    } catch {
-      // Rerender on error.
-    }
-    if (needsRerender) {
-      callback()
-    }
-    return unsub
-  },
-]
+): State<Value> => {
+  let forceRerender = false
+  return [
+    value,
+    store,
+    atom,
+    (callback) => {
+      const listener = () => {
+        forceRerender = true
+        callback()
+      }
+      const unsub = store.sub(atom, listener)
+      let needsRerender = true
+      try {
+        needsRerender = forceRerender || !Object.is(value, store.get(atom))
+      } catch {
+        // Rerender on error.
+      }
+      if (needsRerender) {
+        listener()
+      }
+      return unsub
+    },
+  ]
+}
 
 export function useAtomValueRaw<Value>(
   atom: Atom<Value>,

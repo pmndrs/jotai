@@ -1,4 +1,4 @@
-import { StrictMode, useState } from 'react'
+import { Activity, StrictMode, useEffect, useState } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAtomValueRaw, useSetAtom } from 'jotai/react'
@@ -215,3 +215,93 @@ it('useAtomValueRaw tracks committed values before switching atoms', () => {
   expect(screen.getByText('A: 0')).toBeInTheDocument()
   expect(screen.getByText('B: 0')).toBeInTheDocument()
 })
+
+// Activity is only available in React 19.2+
+it.skipIf(!Activity)(
+  'useAtomValueRaw shows a value set while hidden in Activity',
+  () => {
+    const store = createStore()
+    const countAtom = atom(0)
+
+    const Counter = () => {
+      const count = useAtomValueRaw(countAtom, { store })
+      return <div>count: {count}</div>
+    }
+
+    const { rerender } = render(
+      <Activity mode="visible">
+        <Counter />
+      </Activity>,
+    )
+    act(() => store.set(countAtom, 1))
+    expect(screen.getByText('count: 1')).toBeInTheDocument()
+
+    rerender(
+      <Activity mode="hidden">
+        <Counter />
+      </Activity>,
+    )
+    // back to the value the component mounted with
+    act(() => store.set(countAtom, 0))
+    rerender(
+      <Activity mode="visible">
+        <Counter />
+      </Activity>,
+    )
+    expect(screen.getByText('count: 0')).toBeInTheDocument()
+  },
+)
+
+it.skipIf(!Activity)(
+  'useAtomValueRaw shows the latest value after an update pending at hide',
+  () => {
+    const store = createStore()
+    const countAtom = atom(0)
+
+    const Counter = () => {
+      const count = useAtomValueRaw(countAtom, { store })
+      return <div>count: {count}</div>
+    }
+
+    const Sibling = ({ hidden }: { hidden: boolean }) => {
+      useEffect(() => {
+        if (hidden) {
+          store.set(countAtom, 3)
+        }
+      }, [hidden])
+      return null
+    }
+
+    const App = () => {
+      const [hidden, setHidden] = useState(false)
+      return (
+        <>
+          <button
+            onClick={() => {
+              store.set(countAtom, 2)
+              setHidden(true)
+            }}
+          >
+            hide
+          </button>
+          <button onClick={() => setHidden(false)}>show</button>
+          <Activity mode={hidden ? 'hidden' : 'visible'}>
+            <Counter />
+          </Activity>
+          <Sibling hidden={hidden} />
+        </>
+      )
+    }
+
+    render(<App />)
+    act(() => store.set(countAtom, 1))
+    expect(screen.getByText('count: 1')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('hide'))
+    expect(screen.getByText('count: 3')).toBeInTheDocument()
+
+    act(() => store.set(countAtom, 2))
+    fireEvent.click(screen.getByText('show'))
+    expect(screen.getByText('count: 2')).toBeInTheDocument()
+  },
+)
