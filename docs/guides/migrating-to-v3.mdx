@@ -189,7 +189,7 @@ lower-level hooks:
   without being consumed through React's `use()`.
 - [`useAtomValueRawSync`](../core/use-atom.mdx#useatomvaluerawsync): the same
   idea, built on `useSyncExternalStore`. It trades concurrent rendering for
-  no tearing and no missed update around mount.
+  no tearing.
 
 You don't need either hook to migrate. `useAtomValue` keeps working as the
 default choice. See [Choosing a hook](../core/use-atom.mdx#choosing-a-hook)
