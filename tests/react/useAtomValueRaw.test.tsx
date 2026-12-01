@@ -278,7 +278,7 @@ it.skipIf(!Activity)(
         <>
           <button
             onClick={() => {
-              store.set(countAtom, 2)
+              store.set(countAtom, 0)
               setHidden(true)
             }}
           >
@@ -300,8 +300,8 @@ it.skipIf(!Activity)(
     fireEvent.click(screen.getByText('hide'))
     expect(screen.getByText('count: 3')).toBeInTheDocument()
 
-    act(() => store.set(countAtom, 2))
+    act(() => store.set(countAtom, 0))
     fireEvent.click(screen.getByText('show'))
-    expect(screen.getByText('count: 2')).toBeInTheDocument()
+    expect(screen.getByText('count: 0')).toBeInTheDocument()
   },
 )
