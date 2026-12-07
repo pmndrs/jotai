@@ -1105,14 +1105,21 @@ const BUILDING_BLOCK_unmountAtom: UnmountAtom = (
     mounted = undefined
     mountedMap.delete(atom)
     // unmount dependencies
-    let isPending = false
     for (const a of atomState.d.keys()) {
       const aMounted = unmountAtom(buildingBlocks, store, a)
       aMounted?.t.delete(atom)
-      isPending ||= ensureAtomState(buildingBlocks, store, a).p.has(atom)
     }
-    if (!isPending) {
-      invalidatedAtoms.delete(atom)
+    if (invalidatedAtoms.has(atom)) {
+      let isPending = false
+      for (const a of atomState.d.keys()) {
+        if (ensureAtomState(buildingBlocks, store, a).p.has(atom)) {
+          isPending = true
+          break
+        }
+      }
+      if (!isPending) {
+        invalidatedAtoms.delete(atom)
+      }
     }
     storeHooks.u?.(atom)
     return undefined

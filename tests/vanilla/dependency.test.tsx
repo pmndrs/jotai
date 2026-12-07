@@ -640,6 +640,30 @@ it('does not notify a listener subscribed after a write that unsubscribed', () =
 })
 
 // Using `store` in a write function is unsupported and may change.
+// This test only checks internal behavior.
+it('keeps the invalidation of a pending atom unmounted inside a write', async () => {
+  const base = atom(0)
+  const signals: AbortSignal[] = []
+  const derived = atom(async (get, { signal }) => {
+    const value = get(base)
+    signals.push(signal)
+    await Promise.resolve()
+    return value
+  })
+  const store = createStore()
+  const unsub = store.sub(derived, () => {})
+  store.set(
+    atom(null, (_get, set) => {
+      set(base, 1)
+      unsub()
+    }),
+  )
+  expect(signals).toHaveLength(2)
+  expect(signals[0]!.aborted).toBe(true)
+  await expect(store.get(derived)).resolves.toBe(1)
+})
+
+// Using `store` in a write function is unsupported and may change.
 // The `store.get` cases only check internal behavior.
 describe.each(['get', 'store.get'] as const)(
   'eager read in write with %s',
