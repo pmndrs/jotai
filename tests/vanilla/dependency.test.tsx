@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { atom, createStore } from 'jotai/vanilla'
+import type { Atom } from 'jotai/vanilla'
 import { sleep } from '../test-utils.js'
 
 beforeEach(() => {
@@ -575,6 +576,71 @@ it('keeps a dependency up to date after a superseded read adds it back', async (
   store.set(modeAtom, 'value')
   store.set(valueAtom, 1)
   expect(store.get(derivedAtom)).toBe(1)
+})
+
+it('drops an old dependency when superseded promises settle', async () => {
+  const store = createStore()
+  const oldAtom = atom(0)
+  const onUnmount = vi.fn()
+  oldAtom.onMount = () => onUnmount
+  const rowAtoms: Atom<unknown>[] = [
+    oldAtom,
+    atom(sleep(100)),
+    atom(sleep(200)),
+    atom(sleep(300)),
+  ]
+  const indexAtom = atom(0)
+  const read = vi.fn()
+  const derivedAtom = atom((get) => {
+    read()
+    return get(rowAtoms[get(indexAtom)]!)
+  })
+  store.sub(derivedAtom, () => {})
+  store.set(indexAtom, 1)
+  store.set(indexAtom, 2)
+  await vi.advanceTimersByTimeAsync(100)
+  store.set(indexAtom, 3)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(onUnmount).toHaveBeenCalledOnce()
+  read.mockClear()
+  store.set(oldAtom, 1)
+  expect(read).not.toHaveBeenCalled()
+})
+
+it('keeps dependencies of a newer read that returns the same promise', async () => {
+  const store = createStore()
+  const promise = sleep(100)
+  const aAtom = atom<unknown>(promise)
+  const bAtom = atom<unknown>(promise)
+  const useAAtom = atom(true)
+  const derivedAtom = atom((get) => get(get(useAAtom) ? aAtom : bAtom))
+  store.sub(derivedAtom, () => {})
+  store.set(useAAtom, false)
+  store.set(useAAtom, true)
+  await vi.advanceTimersByTimeAsync(100)
+  store.set(aAtom, 'updated')
+  expect(store.get(derivedAtom)).toBe('updated')
+})
+
+it('does not remount a dependency that every read gets after an await', async () => {
+  const store = createStore()
+  const countAtom = atom(0)
+  const valueAtom = atom(0)
+  const onMount = vi.fn()
+  valueAtom.onMount = onMount
+  const derivedAtom = atom(async (get) => {
+    const count = get(countAtom)
+    await sleep(100)
+    return count + get(valueAtom)
+  })
+  store.sub(derivedAtom, () => {})
+  await vi.advanceTimersByTimeAsync(100)
+  store.set(countAtom, 1)
+  await vi.advanceTimersByTimeAsync(50)
+  store.set(countAtom, 2)
+  await vi.advanceTimersByTimeAsync(100)
+  await expect(store.get(derivedAtom)).resolves.toBe(2)
+  expect(onMount).toHaveBeenCalledOnce()
 })
 
 it('does not call onMount for a dependency mounted and unmounted within one write', () => {

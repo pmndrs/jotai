@@ -43,6 +43,11 @@ type AtomState<Value = AnyValue> = {
   n: EpochNumber
   /** The store epoch number that last validated the atom. */
   m?: EpochNumber
+  /**
+   * Set of dependencies left over from earlier reads that the latest read has
+   * not read yet. It exists only if the latest read returned a promise.
+   */
+  u?: Set<AnyAtom>
   /** Atom value */
   v?: Value
   /** Atom error */
@@ -765,6 +770,7 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
   let isSync = true
   let isDepsChanged = false
   const prevDeps = new Set<AnyAtom>(atomState.d.keys())
+  delete atomState.u
   const pruneDependencies = () => {
     for (const a of prevDeps) {
       if (atomState.d.delete(a)) {
@@ -846,13 +852,18 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     }
     setAtomStateValueOrPromise(buildingBlocks, store, atom, valueOrPromise)
     if (isPromiseLike(valueOrPromise)) {
+      atomState.u = prevDeps
       registerAbortHandler(buildingBlocks, store, valueOrPromise, () =>
         controller?.abort(),
       )
       const settle = () => {
-        if (atomState.v === valueOrPromise) {
-          pruneDependencies()
+        // If this read is superseded, keep what the latest read depends on.
+        for (const a of prevDeps) {
+          if (!atomState.u?.has(a)) {
+            prevDeps.delete(a)
+          }
         }
+        pruneDependencies()
         scheduleMountDependencies()
       }
       valueOrPromise.then(settle, settle)
