@@ -643,6 +643,45 @@ it('does not remount a dependency that every read gets after an await', async ()
   expect(onMount).toHaveBeenCalledOnce()
 })
 
+it('does not depend on an atom that only a superseded read gets', async () => {
+  const store = createStore()
+  const isAsyncAtom = atom(true)
+  const valueAtom = atom(0)
+  const onMount = vi.fn()
+  valueAtom.onMount = onMount
+  const derivedAtom = atom((get) =>
+    get(isAsyncAtom) ? sleep(100).then(() => get(valueAtom)) : null,
+  )
+  store.sub(derivedAtom, () => {})
+  store.set(isAsyncAtom, false)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(onMount).not.toHaveBeenCalled()
+})
+
+it('tracks a dependency that an older read gets for a reused promise', async () => {
+  const store = createStore()
+  const idAtom = atom(1)
+  const valueAtom = atom(0)
+  const promises = new Map<number, Promise<number>>()
+  const derivedAtom = atom((get) => {
+    const id = get(idAtom)
+    if (!promises.has(id)) {
+      promises.set(
+        id,
+        sleep(100).then(() => get(valueAtom)),
+      )
+    }
+    return promises.get(id)!
+  })
+  const listener = vi.fn()
+  valueAtom.onMount = listener
+  store.sub(derivedAtom, () => {})
+  store.set(idAtom, 2)
+  store.set(idAtom, 1)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(listener).toHaveBeenCalledOnce()
+})
+
 it('does not call onMount for a dependency mounted and unmounted within one write', () => {
   const sel = atom(true)
   const a = atom(0)

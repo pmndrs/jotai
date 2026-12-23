@@ -769,6 +769,7 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
   // Compute a new state for this atom.
   let isSync = true
   let isDepsChanged = false
+  let valueOrPromise: unknown
   const prevDeps = new Set<AnyAtom>(atomState.d.keys())
   delete atomState.u
   const pruneDependencies = () => {
@@ -808,18 +809,21 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
       return returnAtomValue(aState)
     } finally {
       prevDeps.delete(a)
-      if (!atomState.d.has(a)) {
-        isDepsChanged = true
-      }
-      atomState.d.set(a, aState.n)
-      if (isPromiseLike(atomState.v)) {
-        addPendingPromiseToDependency(atom, atomState.v, aState)
-      }
-      if (mountedMap.has(atom)) {
-        mountedMap.get(a)?.t.add(atom)
-      }
-      if (!isSync) {
-        scheduleMountDependencies()
+      // Ignore a late `get` if the value of this read is no longer in use.
+      if (isSync || Object.is(atomState.v, valueOrPromise)) {
+        if (!atomState.d.has(a)) {
+          isDepsChanged = true
+        }
+        atomState.d.set(a, aState.n)
+        if (isPromiseLike(atomState.v)) {
+          addPendingPromiseToDependency(atom, atomState.v, aState)
+        }
+        if (mountedMap.has(atom)) {
+          mountedMap.get(a)?.t.add(atom)
+        }
+        if (!isSync) {
+          scheduleMountDependencies()
+        }
       }
     }
   }
@@ -838,7 +842,7 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     if (process.env.NODE_ENV !== 'production') {
       storeMutationSet.delete(store)
     }
-    const valueOrPromise = atomRead(
+    valueOrPromise = atomRead(
       buildingBlocks,
       store,
       atom,
