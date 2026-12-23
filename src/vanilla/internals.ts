@@ -866,6 +866,7 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     if (shouldThrowSynchronously(error)) {
       throw error
     }
+    pruneDependencies()
     delete atomState.v
     atomState.e = error
     ++atomState.n

@@ -530,6 +530,32 @@ it('keeps dependencies of a newer read when an older promise settles', async () 
   expect(store.get(derivedAtom)).toBe(1)
 })
 
+it('drops dependencies that are no longer read when a read throws', () => {
+  const store = createStore()
+  const failAtom = atom(false)
+  const valueAtom = atom(0)
+  const onUnmount = vi.fn()
+  valueAtom.onMount = () => onUnmount
+  const read = vi.fn()
+  const derivedAtom = atom((get) => {
+    read()
+    if (get(failAtom)) {
+      throw new Error('fail')
+    }
+    return get(valueAtom)
+  })
+  const unsub = store.sub(derivedAtom, () => {})
+  store.set(failAtom, true)
+  expect(() => store.get(derivedAtom)).toThrow('fail')
+  expect(onUnmount).toHaveBeenCalledOnce()
+
+  unsub()
+  store.set(valueAtom, 1)
+  read.mockClear()
+  expect(() => store.get(derivedAtom)).toThrow('fail')
+  expect(read).not.toHaveBeenCalled()
+})
+
 it('keeps a dependency up to date after a superseded read adds it back', async () => {
   const store = createStore()
   const modeAtom = atom<'value' | 'async' | 'none'>('value')
