@@ -530,6 +530,27 @@ it('keeps dependencies of a newer read when an older promise settles', async () 
   expect(store.get(derivedAtom)).toBe(1)
 })
 
+it('keeps a dependency up to date after a superseded read adds it back', async () => {
+  const store = createStore()
+  const modeAtom = atom<'value' | 'async' | 'none'>('value')
+  const valueAtom = atom(0)
+  const derivedAtom = atom((get) => {
+    const mode = get(modeAtom)
+    if (mode === 'async') {
+      return sleep(100).then(() => get(valueAtom))
+    }
+    return mode === 'value' ? get(valueAtom) : null
+  })
+  store.sub(derivedAtom, () => {})
+  store.set(modeAtom, 'async')
+  store.set(modeAtom, 'none')
+  await vi.advanceTimersByTimeAsync(100)
+
+  store.set(modeAtom, 'value')
+  store.set(valueAtom, 1)
+  expect(store.get(derivedAtom)).toBe(1)
+})
+
 it('does not call onMount for a dependency mounted and unmounted within one write', () => {
   const sel = atom(true)
   const a = atom(0)
