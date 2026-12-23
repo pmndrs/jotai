@@ -801,7 +801,8 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     try {
       return returnAtomValue(aState)
     } finally {
-      if (!prevDeps.delete(a) && !atomState.d.has(a)) {
+      prevDeps.delete(a)
+      if (!atomState.d.has(a)) {
         isDepsChanged = true
       }
       atomState.d.set(a, aState.n)
@@ -865,6 +866,7 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     if (shouldThrowSynchronously(error)) {
       throw error
     }
+    pruneDependencies()
     delete atomState.v
     atomState.e = error
     ++atomState.n
