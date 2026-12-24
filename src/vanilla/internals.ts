@@ -43,11 +43,10 @@ type AtomState<Value = AnyValue> = {
   n: EpochNumber
   /** The store epoch number that last validated the atom. */
   m?: EpochNumber
-  /**
-   * Set of dependencies left over from earlier reads that the latest read has
-   * not read yet. It exists only if the latest read returned a promise.
-   */
-  u?: Set<AnyAtom>
+  /** The epoch number of the latest read. */
+  r?: EpochNumber
+  /** Map from a dependency to the read epoch number when it was last read. */
+  k?: Map<AnyAtom, EpochNumber>
   /** Atom value */
   v?: Value
   /** Atom error */
@@ -769,15 +768,16 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
   // Compute a new state for this atom.
   let isSync = true
   let isDepsChanged = false
-  const prevDeps = new Set<AnyAtom>(atomState.d.keys())
-  delete atomState.u
+  const readEpoch = (atomState.r = (atomState.r || 0) + 1)
+  // Prune dependencies that have not been read since this read started.
   const pruneDependencies = () => {
-    for (const a of prevDeps) {
-      if (atomState.d.delete(a)) {
+    for (const a of atomState.d.keys()) {
+      if ((atomState.k?.get(a) || 0) < readEpoch) {
+        atomState.d.delete(a)
+        atomState.k?.delete(a)
         isDepsChanged = true
       }
     }
-    prevDeps.clear()
   }
   const scheduleMountDependencies = () => {
     if (isDepsChanged && mountedMap.has(atom)) {
@@ -807,11 +807,17 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     try {
       return returnAtomValue(aState)
     } finally {
-      prevDeps.delete(a)
-      if (!atomState.d.has(a)) {
+      const isNewDep = !atomState.d.has(a)
+      if (isNewDep) {
         isDepsChanged = true
       }
-      atomState.d.set(a, aState.n)
+      atomState.k ||= new Map()
+      // An older read can get here too. It counts as a part of the latest read,
+      // but it must not hide a change since the latest read got the dependency.
+      if (isNewDep || atomState.k.get(a) !== atomState.r) {
+        atomState.d.set(a, aState.n)
+        atomState.k.set(a, atomState.r!)
+      }
       if (isPromiseLike(atomState.v)) {
         addPendingPromiseToDependency(atom, atomState.v, aState)
       }
@@ -852,17 +858,10 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     }
     setAtomStateValueOrPromise(buildingBlocks, store, atom, valueOrPromise)
     if (isPromiseLike(valueOrPromise)) {
-      atomState.u = prevDeps
       registerAbortHandler(buildingBlocks, store, valueOrPromise, () =>
         controller?.abort(),
       )
       const settle = () => {
-        // If this read is superseded, keep what the latest read depends on.
-        for (const a of prevDeps) {
-          if (!atomState.u?.has(a)) {
-            prevDeps.delete(a)
-          }
-        }
         pruneDependencies()
         scheduleMountDependencies()
       }

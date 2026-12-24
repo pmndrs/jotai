@@ -665,6 +665,47 @@ it('tracks a dependency that a superseded read gets for a newer read', async () 
   await expect(store.get(derivedAtom)).resolves.toBe('b')
 })
 
+it('keeps an existing dependency that an older read gets for a reused promise', async () => {
+  const store = createStore()
+  const modeAtom = atom(0)
+  const valueAtom = atom('a')
+  let cache: Promise<string> | undefined
+  const derivedAtom = atom((get) => {
+    if (get(modeAtom) === 0) {
+      return get(valueAtom)
+    }
+    cache ||= sleep(100).then(() => {
+      cache = undefined
+      return get(valueAtom)
+    })
+    return cache
+  })
+  store.sub(derivedAtom, () => {})
+  store.set(modeAtom, 1)
+  store.set(modeAtom, 2)
+  await vi.advanceTimersByTimeAsync(100)
+  await expect(store.get(derivedAtom)).resolves.toBe('a')
+  store.set(valueAtom, 'b')
+  await vi.advanceTimersByTimeAsync(100)
+  await expect(store.get(derivedAtom)).resolves.toBe('b')
+})
+
+it('does not hide a change that a superseded read gets first', async () => {
+  const store = createStore()
+  const isAsyncAtom = atom(true)
+  const baseAtom = atom('a')
+  const valueAtom = atom((get) => get(baseAtom))
+  const derivedAtom = atom((get) =>
+    get(isAsyncAtom) ? sleep(100).then(() => get(valueAtom)) : get(valueAtom),
+  )
+  store.get(derivedAtom)
+  store.set(isAsyncAtom, false)
+  expect(store.get(derivedAtom)).toBe('a')
+  store.set(baseAtom, 'b')
+  await vi.advanceTimersByTimeAsync(100)
+  expect(store.get(derivedAtom)).toBe('b')
+})
+
 it('does not call onMount for a dependency mounted and unmounted within one write', () => {
   const sel = atom(true)
   const a = atom(0)
