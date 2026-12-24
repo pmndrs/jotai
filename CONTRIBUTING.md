@@ -65,7 +65,7 @@ If you would like to contribute by fixing an open issue or developing a new feat
 
 ### Coding Style
 
-Keep changes focused and code direct. Where the surrounding code follows a different style, match it. Existing inline comments are the exception: they are not a reason to add more.
+Keep changes focused and code direct. Where the surrounding code follows a different style, match it. This does not apply to inline comments: existing ones do not justify adding more.
 
 #### Scope and Design
 
@@ -87,12 +87,12 @@ Keep changes focused and code direct. Where the surrounding code follows a diffe
 - Use `const` unless a binding must be reassigned. Local mutation of an array, map, set, or result object is fine when it makes the algorithm clearer.
 - Do not create a wrapper that only supplies fixed arguments to another function.
 - Extract a helper when it owns a meaningful operation or invariant, not merely to shorten the caller.
-- Do not add refs, contexts, flags, or other coordination state that only narrates existing control flow.
-- Prefer an early return or thrown error to an outcome union that is consumed only once. Use a discriminated union when callers actually branch on its states.
+- Do not add refs, contexts, flags, or other coordination state that duplicates what the control flow already expresses.
+- Return a plain value when callers do not need to distinguish outcomes. Use a discriminated union when they branch on its states.
 - Prefer plain functions and objects. Use a class only when a framework or platform requires it.
 - Use recursion when the problem is naturally recursive and the call depth is safe.
 - Prefer `function` declarations for functions exported from a package entry point and `const` arrow functions for the rest.
-- Bundle size matters. Positional parameters, tuples, and one-letter property names can be deliberate because they minify better. Do not convert them for style alone.
+- Bundle size matters. Minifiers shorten local names but usually keep property names, so positional parameters, tuples, and one-letter property names can be deliberate. Do not convert them for style alone.
 
 #### Naming
 
