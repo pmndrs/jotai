@@ -91,7 +91,7 @@ Keep changes focused and code direct. Where the surrounding code follows a diffe
 - Return a plain value when callers do not need to distinguish outcomes. Use a discriminated union when they branch on its states.
 - Prefer plain functions and objects. Use a class only when a framework or platform requires it.
 - Use recursion when the problem is naturally recursive and the call depth is safe.
-- Prefer `function` declarations for functions exported from a package entry point and `const` arrow functions for the rest.
+- Use `function` declarations for public functions. For other functions, follow the form the file already uses, and prefer `const` arrow functions in a new file.
 - Bundle size matters. Minifiers shorten local names but usually keep property names, so positional parameters, tuples, and one-letter property names can be deliberate. Do not convert them for style alone.
 
 #### Naming
