@@ -45,7 +45,7 @@ type AtomState<Value = AnyValue> = {
   m?: EpochNumber
   /** The epoch number of the latest read. */
   r?: EpochNumber
-  /** Map from a dependency to the read epoch number when it was last read. */
+  /** Map from a dependency to the epoch number of the read that last used it. */
   k?: Map<AnyAtom, EpochNumber>
   /** Atom value */
   v?: Value
@@ -769,7 +769,6 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
   let isSync = true
   let isDepsChanged = false
   const readEpoch = (atomState.r = (atomState.r || 0) + 1)
-  // Prune dependencies that have not been read since this read started.
   const pruneDependencies = () => {
     for (const a of atomState.d.keys()) {
       if ((atomState.k?.get(a) || 0) < readEpoch) {
@@ -812,9 +811,8 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
         isDepsChanged = true
       }
       atomState.k ||= new Map()
-      // An older read can get here too. It counts as a part of the latest read,
-      // but it must not hide a change since the latest read got the dependency.
-      if (isNewDep || atomState.k.get(a) !== atomState.r) {
+      const isFirstInLatestRead = atomState.k.get(a) !== atomState.r
+      if (isNewDep || isFirstInLatestRead) {
         atomState.d.set(a, aState.n)
         atomState.k.set(a, atomState.r!)
       }
