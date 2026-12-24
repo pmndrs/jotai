@@ -571,8 +571,11 @@ it('keeps a dependency up to date after a superseded read adds it back to a fail
   })
   store.sub(derivedAtom, () => {})
   store.set(modeAtom, 'async')
+  const supersededValue = store.get(derivedAtom)
   store.set(modeAtom, 'fail')
+  expect(() => store.get(derivedAtom)).toThrow('fail')
   await vi.advanceTimersByTimeAsync(100)
+  await expect(supersededValue).resolves.toBe(0)
 
   store.set(modeAtom, 'value')
   store.set(valueAtom, 1)
