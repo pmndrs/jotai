@@ -43,6 +43,8 @@ type AtomState<Value = AnyValue> = {
   n: EpochNumber
   /** The store epoch number that last validated the atom. */
   m?: EpochNumber
+  /** Set of dependencies used since the latest read started. */
+  r?: Set<AnyAtom>
   /** Atom value */
   v?: Value
   /** Atom error */
@@ -764,14 +766,14 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
   // Compute a new state for this atom.
   let isSync = true
   let isDepsChanged = false
-  const prevDeps = new Set<AnyAtom>(atomState.d.keys())
+  const usedDeps = (atomState.r = new Set<AnyAtom>())
   const pruneDependencies = () => {
-    for (const a of prevDeps) {
-      if (atomState.d.delete(a)) {
+    for (const a of atomState.d.keys()) {
+      if (!usedDeps.has(a) && !atomState.r!.has(a)) {
+        atomState.d.delete(a)
         isDepsChanged = true
       }
     }
-    prevDeps.clear()
   }
   const scheduleMountDependencies = () => {
     if (isDepsChanged && mountedMap.has(atom)) {
@@ -801,11 +803,14 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     try {
       return returnAtomValue(aState)
     } finally {
-      prevDeps.delete(a)
       if (!atomState.d.has(a)) {
         isDepsChanged = true
       }
-      atomState.d.set(a, aState.n)
+      if (!atomState.r!.has(a)) {
+        atomState.r!.add(a)
+        atomState.d.set(a, aState.n)
+      }
+      usedDeps.add(a)
       if (isPromiseLike(atomState.v)) {
         addPendingPromiseToDependency(atom, atomState.v, aState)
       }
@@ -850,9 +855,7 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
         controller?.abort(),
       )
       const settle = () => {
-        if (atomState.v === valueOrPromise) {
-          pruneDependencies()
-        }
+        pruneDependencies()
         scheduleMountDependencies()
       }
       valueOrPromise.then(settle, settle)
