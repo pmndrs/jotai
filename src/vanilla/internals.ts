@@ -43,10 +43,8 @@ type AtomState<Value = AnyValue> = {
   n: EpochNumber
   /** The store epoch number that last validated the atom. */
   m?: EpochNumber
-  /** The epoch number of the latest read. */
-  r?: EpochNumber
-  /** Map from a dependency to the epoch number of the read that last used it. */
-  k?: Map<AnyAtom, EpochNumber>
+  /** Set of dependencies used since the latest read started. */
+  r?: Set<AnyAtom>
   /** Atom value */
   v?: Value
   /** Atom error */
@@ -768,12 +766,11 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
   // Compute a new state for this atom.
   let isSync = true
   let isDepsChanged = false
-  const readEpoch = (atomState.r = (atomState.r || 0) + 1)
+  const usedDeps = (atomState.r = new Set<AnyAtom>())
   const pruneDependencies = () => {
     for (const a of atomState.d.keys()) {
-      if ((atomState.k?.get(a) || 0) < readEpoch) {
+      if (!usedDeps.has(a) && !atomState.r!.has(a)) {
         atomState.d.delete(a)
-        atomState.k?.delete(a)
         isDepsChanged = true
       }
     }
@@ -806,16 +803,14 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     try {
       return returnAtomValue(aState)
     } finally {
-      const isNewDep = !atomState.d.has(a)
-      if (isNewDep) {
+      if (!atomState.d.has(a)) {
         isDepsChanged = true
       }
-      atomState.k ||= new Map()
-      const isFirstInLatestRead = atomState.k.get(a) !== atomState.r
-      if (isNewDep || isFirstInLatestRead) {
+      if (!atomState.r!.has(a)) {
+        atomState.r!.add(a)
         atomState.d.set(a, aState.n)
-        atomState.k.set(a, atomState.r!)
       }
+      usedDeps.add(a)
       if (isPromiseLike(atomState.v)) {
         addPendingPromiseToDependency(atom, atomState.v, aState)
       }
