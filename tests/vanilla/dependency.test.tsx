@@ -578,7 +578,7 @@ it('keeps a dependency up to date after a superseded read adds it back', async (
   expect(store.get(derivedAtom)).toBe(1)
 })
 
-it('drops an old dependency when superseded promises settle', async () => {
+it('keeps an old dependency mounted until the latest promise settles', async () => {
   const store = createStore()
   const oldAtom = atom(0)
   const onUnmount = vi.fn()
@@ -601,10 +601,13 @@ it('drops an old dependency when superseded promises settle', async () => {
   await vi.advanceTimersByTimeAsync(100)
   store.set(indexAtom, 3)
   await vi.advanceTimersByTimeAsync(100)
-  expect(onUnmount).toHaveBeenCalledOnce()
+  expect(onUnmount).not.toHaveBeenCalled()
   read.mockClear()
   store.set(oldAtom, 1)
   expect(read).not.toHaveBeenCalled()
+
+  await vi.advanceTimersByTimeAsync(100)
+  expect(onUnmount).toHaveBeenCalledOnce()
 })
 
 it('keeps dependencies of a newer read that returns the same promise', async () => {
@@ -641,6 +644,50 @@ it('does not remount a dependency that every read gets after an await', async ()
   await vi.advanceTimersByTimeAsync(100)
   await expect(store.get(derivedAtom)).resolves.toBe(2)
   expect(onMount).toHaveBeenCalledOnce()
+})
+
+it('does not remount a dependency when a superseded read settles before a newer read gets it', async () => {
+  const store = createStore()
+  const countAtom = atom(0)
+  const valueAtom = atom(0)
+  const onMount = vi.fn()
+  valueAtom.onMount = onMount
+  const derivedAtom = atom(async (get) => {
+    const count = get(countAtom)
+    await sleep(100)
+    const value = get(valueAtom)
+    await sleep(100)
+    return count + value
+  })
+  store.sub(derivedAtom, () => {})
+  await vi.advanceTimersByTimeAsync(200)
+  store.set(countAtom, 1)
+  await vi.advanceTimersByTimeAsync(150)
+  store.set(countAtom, 2)
+  await vi.advanceTimersByTimeAsync(200)
+  await expect(store.get(derivedAtom)).resolves.toBe(2)
+  expect(onMount).toHaveBeenCalledOnce()
+})
+
+it('does not restart a pending read when a dependency it has yet to get changes', async () => {
+  const store = createStore()
+  const countAtom = atom(0)
+  const valueAtom = atom(0)
+  const read = vi.fn()
+  const derivedAtom = atom(async (get) => {
+    read()
+    const count = get(countAtom)
+    await sleep(100)
+    return count + get(valueAtom)
+  })
+  store.sub(derivedAtom, () => {})
+  await vi.advanceTimersByTimeAsync(100)
+  store.set(countAtom, 1)
+  read.mockClear()
+  store.set(valueAtom, 10)
+  await vi.advanceTimersByTimeAsync(100)
+  await expect(store.get(derivedAtom)).resolves.toBe(11)
+  expect(read).not.toHaveBeenCalled()
 })
 
 it('tracks a dependency that a superseded read gets for a newer read', async () => {

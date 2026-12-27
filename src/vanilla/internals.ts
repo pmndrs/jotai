@@ -28,7 +28,7 @@ type EpochNumber = number
  */
 type AtomState<Value = AnyValue> = {
   /**
-   * Map of atoms that the atom depends on.
+   * Map of atoms that the atom has used since its latest read started.
    * The map value is the epoch number of the dependency.
    */
   readonly d: Map<AnyAtom, EpochNumber>
@@ -43,8 +43,6 @@ type AtomState<Value = AnyValue> = {
   n: EpochNumber
   /** The store epoch number that last validated the atom. */
   m?: EpochNumber
-  /** Set of dependencies used since the latest read started. */
-  r?: Set<AnyAtom>
   /** Atom value */
   v?: Value
   /** Atom error */
@@ -60,7 +58,10 @@ type AtomState<Value = AnyValue> = {
 type Mounted = {
   /** Set of listeners to notify when the atom value changes. */
   readonly l: Set<() => void>
-  /** Set of mounted atoms that the atom depends on. */
+  /**
+   * Set of mounted atoms that the atom depends on.
+   * It keeps old dependencies until the latest promise settles.
+   */
   readonly d: Set<AnyAtom>
   /** Set of mounted atoms that depends on the atom. */
   readonly t: Set<AnyAtom>
@@ -766,17 +767,10 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
   // Compute a new state for this atom.
   let isSync = true
   let isDepsChanged = false
-  const usedDeps = (atomState.r = new Set<AnyAtom>())
-  const pruneDependencies = () => {
-    for (const a of atomState.d.keys()) {
-      if (!usedDeps.has(a) && !atomState.r!.has(a)) {
-        atomState.d.delete(a)
-        isDepsChanged = true
-      }
-    }
-  }
+  atomState.d.clear()
   const scheduleMountDependencies = () => {
-    if (isDepsChanged && mountedMap.has(atom)) {
+    const mounted = mountedMap.get(atom)
+    if (mounted && (isDepsChanged || mounted.d.size !== atomState.d.size)) {
       isDepsChanged = false
       unreconciledAtoms.add(atom)
       // If changedAtoms is already populated, an outer recompute cycle will handle it
@@ -804,13 +798,11 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
       return returnAtomValue(aState)
     } finally {
       if (!atomState.d.has(a)) {
-        isDepsChanged = true
-      }
-      if (!atomState.r!.has(a)) {
-        atomState.r!.add(a)
         atomState.d.set(a, aState.n)
+        if (!mountedMap.get(atom)?.d.has(a)) {
+          isDepsChanged = true
+        }
       }
-      usedDeps.add(a)
       if (isPromiseLike(atomState.v)) {
         addPendingPromiseToDependency(atom, atomState.v, aState)
       }
@@ -854,13 +846,7 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
       registerAbortHandler(buildingBlocks, store, valueOrPromise, () =>
         controller?.abort(),
       )
-      const settle = () => {
-        pruneDependencies()
-        scheduleMountDependencies()
-      }
-      valueOrPromise.then(settle, settle)
-    } else {
-      pruneDependencies()
+      valueOrPromise.then(scheduleMountDependencies, scheduleMountDependencies)
     }
     storeHooks.r?.(atom)
     atomState.m = storeEpochNumber
@@ -869,7 +855,6 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     if (shouldThrowSynchronously(error)) {
       throw error
     }
-    pruneDependencies()
     delete atomState.v
     atomState.e = error
     ++atomState.n
@@ -979,6 +964,7 @@ const BUILDING_BLOCK_mountDependencies: MountDependencies = (
   atom,
 ) => {
   const mountedMap = buildingBlocks[KEY_mountedMap]
+  const abortHandlersMap = buildingBlocks[KEY_abortHandlersMap]
   const changedAtoms = buildingBlocks[KEY_changedAtoms]
   const storeHooks = buildingBlocks[KEY_storeHooks]
   const ensureAtomState = buildingBlocks[KEY_ensureAtomState]
@@ -1001,11 +987,15 @@ const BUILDING_BLOCK_mountDependencies: MountDependencies = (
         }
       }
     }
-    for (const a of mounted.d) {
-      if (!atomState.d.has(a)) {
-        mounted.d.delete(a)
-        const aMounted = unmountAtom(buildingBlocks, store, a)
-        aMounted?.t.delete(atom)
+    const isPending =
+      isPromiseLike(atomState.v) && abortHandlersMap.has(atomState.v)
+    if (!isPending) {
+      for (const a of mounted.d) {
+        if (!atomState.d.has(a)) {
+          mounted.d.delete(a)
+          const aMounted = unmountAtom(buildingBlocks, store, a)
+          aMounted?.t.delete(atom)
+        }
       }
     }
   }
@@ -1107,13 +1097,13 @@ const BUILDING_BLOCK_unmountAtom: UnmountAtom = (
     if (mounted.u) {
       unmountCallbacks.add(mounted.u)
     }
-    mounted = undefined
     mountedMap.delete(atom)
     // unmount dependencies
-    for (const a of atomState.d.keys()) {
+    for (const a of mounted.d) {
       const aMounted = unmountAtom(buildingBlocks, store, a)
       aMounted?.t.delete(atom)
     }
+    mounted = undefined
     if (invalidatedAtoms.has(atom)) {
       let isPending = false
       for (const a of atomState.d.keys()) {
