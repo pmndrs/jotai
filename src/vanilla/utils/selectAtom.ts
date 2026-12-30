@@ -42,7 +42,13 @@ export function selectAtom<Value, Slice>(
       const derivedAtom: Atom<Slice | typeof EMPTY> & {
         init?: typeof EMPTY
       } = atom((get) => {
-        const prev = get(derivedAtom)
+        let prev: Slice | typeof EMPTY
+        try {
+          prev = get(derivedAtom)
+        } catch {
+          // ignore previous errors to avoid getting stuck in error state
+          prev = EMPTY
+        }
         const value = get(anAtom)
         return selectValue([value, prev] as const)
       })
