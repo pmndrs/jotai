@@ -242,4 +242,76 @@ describe('abortable atom test', () => {
     await act(() => vi.advanceTimersByTimeAsync(100))
     expect(screen.getByText('count: 3')).toBeInTheDocument()
   })
+
+  describe('with a cached promise for each id', () => {
+    const renderUser = () => {
+      const delays = [300, 100, 200]
+      const userAtoms = delays.map((delay, id) =>
+        atom(async () => {
+          await sleep(delay)
+          return id
+        }),
+      )
+      const idAtom = atom(0)
+      const userAtom = atom((get) => get(userAtoms[get(idAtom)]!))
+
+      const Component = () => {
+        const user = useAtomValue(userAtom)
+        return <div>user: {user}</div>
+      }
+
+      const Controls = () => {
+        const setId = useSetAtom(idAtom)
+        return (
+          <>
+            <button onClick={() => setId(0)}>0</button>
+            <button onClick={() => setId(1)}>1</button>
+            <button
+              onClick={() => {
+                setId(0)
+                setId(2)
+              }}
+            >
+              0 and 2
+            </button>
+          </>
+        )
+      }
+
+      return act(() =>
+        render(
+          <StrictMode>
+            <Suspense fallback="loading">
+              <Component />
+            </Suspense>
+            <Controls />
+          </StrictMode>,
+        ),
+      )
+    }
+
+    it('shows the right value after going back to a pending promise', async () => {
+      await renderUser()
+      await act(() => fireEvent.click(screen.getByText('1')))
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      expect(screen.getByText('user: 1')).toBeInTheDocument()
+
+      await act(() => fireEvent.click(screen.getByText('0')))
+      expect(screen.getByText('loading')).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(200))
+      expect(screen.getByText('user: 0')).toBeInTheDocument()
+    })
+
+    it('shows the right value after passing through a pending promise', async () => {
+      await renderUser()
+      await act(() => fireEvent.click(screen.getByText('1')))
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      expect(screen.getByText('user: 1')).toBeInTheDocument()
+
+      await act(() => fireEvent.click(screen.getByText('0 and 2')))
+      expect(screen.getByText('loading')).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(200))
+      expect(screen.getByText('user: 2')).toBeInTheDocument()
+    })
+  })
 })
