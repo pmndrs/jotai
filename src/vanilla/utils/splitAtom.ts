@@ -137,7 +137,12 @@ export function splitAtom<Item, Key>(
       const mappingAtom: Atom<Mapping> & {
         init?: undefined
       } = atom((get) => {
-        const prev = get(mappingAtom) as Mapping | undefined
+        let prev: Mapping | undefined
+        try {
+          prev = get(mappingAtom)
+        } catch {
+          prev = undefined
+        }
         const arr = get(arrAtom)
         const mapping = getMapping(arr, prev?.arr)
         return mapping
