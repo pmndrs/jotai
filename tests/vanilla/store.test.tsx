@@ -577,6 +577,24 @@ describe('aborting atoms', () => {
     expect(callAfterAbort).toHaveBeenCalledTimes(1)
   })
 
+  it('should abort the signal when a newer read throws', () => {
+    const failAtom = atom(false)
+    const onAbort = vi.fn()
+    const store = createStore()
+    const derivedAtom = atom((get, { signal }) => {
+      if (get(failAtom)) {
+        throw new Error('fail')
+      }
+      signal.addEventListener('abort', onAbort)
+      return sleep(100)
+    })
+
+    store.sub(derivedAtom, () => {})
+    store.set(failAtom, true)
+    expect(() => store.get(derivedAtom)).toThrow('fail')
+    expect(onAbort).toHaveBeenCalledOnce()
+  })
+
   it('should not abort the signal when unsubscribed', async () => {
     const a = atom(1)
     const callBeforeAbort = vi.fn()

@@ -733,6 +733,7 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
   const setAtomStateValueOrPromise =
     buildingBlocks[KEY_setAtomStateValueOrPromise]
   const registerAbortHandler = buildingBlocks[KEY_registerAbortHandler]
+  const abortPromise = buildingBlocks[KEY_abortPromise]
   const storeEpochHolder = buildingBlocks[KEY_storeEpochHolder]
   const atomState = ensureAtomState(buildingBlocks, store, atom)
   const storeEpochNumber = storeEpochHolder[0]
@@ -855,10 +856,14 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     if (shouldThrowSynchronously(error)) {
       throw error
     }
+    const prevValue = atomState.v
     delete atomState.v
     atomState.e = error
     ++atomState.n
     atomState.m = storeEpochNumber
+    if (isPromiseLike(prevValue)) {
+      abortPromise(buildingBlocks, store, prevValue)
+    }
     return atomState
   } finally {
     scheduleMountDependencies()
