@@ -82,7 +82,7 @@ export function useAtomValueRaw<Value>(atom: Atom<Value>, options?: Options) {
   useEffect(() => subscribe(rerender), [subscribe])
   useDebugValue(value)
   if (isPromiseLike(value)) {
-    return createContinuablePromise(store, value, () => store.get(atom))
+    return createContinuablePromise(store, atom, value)
   }
   return value
 }

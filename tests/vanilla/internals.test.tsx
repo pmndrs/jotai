@@ -8,9 +8,9 @@ import type {
   INTERNAL_InvalidatedAtoms,
 } from 'jotai/vanilla/internals'
 import {
-  INTERNAL_buildStoreRev4 as INTERNAL_buildStore,
-  INTERNAL_getBuildingBlocksRev4 as INTERNAL_getBuildingBlocks,
-  INTERNAL_initializeStoreHooksRev4 as INTERNAL_initializeStoreHooks,
+  INTERNAL_buildStoreRev5 as INTERNAL_buildStore,
+  INTERNAL_getBuildingBlocksRev5 as INTERNAL_getBuildingBlocks,
+  INTERNAL_initializeStoreHooksRev5 as INTERNAL_initializeStoreHooks,
   INTERNAL_KEY_abortHandlersMap as KEY_abortHandlersMap,
   INTERNAL_KEY_abortPromise as KEY_abortPromise,
   INTERNAL_KEY_atomOnInit as KEY_atomOnInit,

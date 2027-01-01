@@ -28,7 +28,7 @@ export function useAtomValueRawSync<Value>(
   const getSnapshot = useCallback(() => {
     const value = store.get(atom)
     if (isPromiseLike(value)) {
-      return createContinuablePromise(store, value, () => store.get(atom))
+      return createContinuablePromise(store, atom, value)
     }
     return value
   }, [store, atom])

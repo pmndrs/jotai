@@ -188,17 +188,18 @@ type EnhanceBuildingBlocks = (
   buildingBlocks: Readonly<BuildingBlocks>,
   store: Store,
 ) => Readonly<BuildingBlocks>
-type AbortHandlersMap = WeakMapLike<PromiseLike<unknown>, Set<() => void>>
+type AbortHandlersMap = WeakMapLike<AnyAtom, Set<() => void>>
 type RegisterAbortHandler = <T>(
   buildingBlocks: Readonly<BuildingBlocks>,
   store: Store,
+  atom: AnyAtom,
   promise: PromiseLike<T>,
   abortHandler: () => void,
 ) => void
-type AbortPromise = <T>(
+type AbortPromise = (
   buildingBlocks: Readonly<BuildingBlocks>,
   store: Store,
-  promise: PromiseLike<T>,
+  atom: AnyAtom,
 ) => void
 type StoreEpochHolder = [n: EpochNumber]
 
@@ -844,7 +845,7 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     }
     setAtomStateValueOrPromise(buildingBlocks, store, atom, valueOrPromise)
     if (isPromiseLike(valueOrPromise)) {
-      registerAbortHandler(buildingBlocks, store, valueOrPromise, () =>
+      registerAbortHandler(buildingBlocks, store, atom, valueOrPromise, () =>
         controller?.abort(),
       )
       valueOrPromise.then(scheduleMountDependencies, scheduleMountDependencies)
@@ -862,7 +863,7 @@ const BUILDING_BLOCK_readAtomState: ReadAtomState = (
     ++atomState.n
     atomState.m = storeEpochNumber
     if (isPromiseLike(prevValue)) {
-      abortPromise(buildingBlocks, store, prevValue)
+      abortPromise(buildingBlocks, store, atom)
     }
     return atomState
   } finally {
@@ -992,8 +993,7 @@ const BUILDING_BLOCK_mountDependencies: MountDependencies = (
         }
       }
     }
-    const isPending =
-      isPromiseLike(atomState.v) && abortHandlersMap.has(atomState.v)
+    const isPending = abortHandlersMap.has(atom)
     if (!isPending) {
       for (const a of mounted.d) {
         if (!atomState.d.has(a)) {
@@ -1152,7 +1152,7 @@ const BUILDING_BLOCK_setAtomStateValueOrPromise: SetAtomStateValueOrPromise = (
   if (!hasPrevValue || !Object.is(prevValue, atomState.v)) {
     ++atomState.n
     if (isPromiseLike(prevValue)) {
-      abortPromise(buildingBlocks, store, prevValue)
+      abortPromise(buildingBlocks, store, atom)
     }
   }
 }
@@ -1210,16 +1210,25 @@ const BUILDING_BLOCK_storeSub: StoreSub = (
 
 const BUILDING_BLOCK_registerAbortHandler: RegisterAbortHandler = (
   buildingBlocks,
-  _store,
+  store,
+  atom,
   promise,
   abortHandler,
 ) => {
   const abortHandlersMap = buildingBlocks[KEY_abortHandlersMap]
-  let abortHandlers = abortHandlersMap.get(promise)
+  const ensureAtomState = buildingBlocks[KEY_ensureAtomState]
+  if (ensureAtomState(buildingBlocks, store, atom).v !== promise) {
+    return
+  }
+  let abortHandlers = abortHandlersMap.get(atom)
   if (!abortHandlers) {
     abortHandlers = new Set()
-    abortHandlersMap.set(promise, abortHandlers)
-    const cleanup = () => abortHandlersMap.delete(promise)
+    abortHandlersMap.set(atom, abortHandlers)
+    const cleanup = () => {
+      if (abortHandlersMap.get(atom) === abortHandlers) {
+        abortHandlersMap.delete(atom)
+      }
+    }
     promise.then(cleanup, cleanup)
   }
   abortHandlers.add(abortHandler)
@@ -1228,10 +1237,11 @@ const BUILDING_BLOCK_registerAbortHandler: RegisterAbortHandler = (
 const BUILDING_BLOCK_abortPromise: AbortPromise = (
   buildingBlocks,
   _store,
-  promise,
+  atom,
 ) => {
   const abortHandlersMap = buildingBlocks[KEY_abortHandlersMap]
-  const abortHandlers = abortHandlersMap.get(promise)
+  const abortHandlers = abortHandlersMap.get(atom)
+  abortHandlersMap.delete(atom)
   abortHandlers?.forEach((fn) => fn())
 }
 
@@ -1317,9 +1327,9 @@ export {
   //
   // Export internal functions
   //
-  buildStore as INTERNAL_buildStoreRev4,
-  getBuildingBlocks as INTERNAL_getBuildingBlocksRev4,
-  initializeStoreHooks as INTERNAL_initializeStoreHooksRev4,
+  buildStore as INTERNAL_buildStoreRev5,
+  getBuildingBlocks as INTERNAL_getBuildingBlocksRev5,
+  initializeStoreHooks as INTERNAL_initializeStoreHooksRev5,
 
   //
   // Export building block keys

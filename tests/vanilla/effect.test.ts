@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Atom, Getter, Setter, WritableAtom } from 'jotai/vanilla'
 import { atom, createStore } from 'jotai/vanilla'
 import {
-  INTERNAL_getBuildingBlocksRev4 as INTERNAL_getBuildingBlocks,
-  INTERNAL_initializeStoreHooksRev4 as INTERNAL_initializeStoreHooks,
+  INTERNAL_getBuildingBlocksRev5 as INTERNAL_getBuildingBlocks,
+  INTERNAL_initializeStoreHooksRev5 as INTERNAL_initializeStoreHooks,
   INTERNAL_KEY_storeHooks as KEY_storeHooks,
 } from 'jotai/vanilla/internals'
 

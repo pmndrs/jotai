@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { atom } from 'jotai/vanilla'
 import type { Atom, WritableAtom } from 'jotai/vanilla'
 import {
-  INTERNAL_buildStoreRev4 as INTERNAL_buildStore,
-  INTERNAL_initializeStoreHooksRev4 as INTERNAL_initializeStoreHooks,
+  INTERNAL_buildStoreRev5 as INTERNAL_buildStore,
+  INTERNAL_initializeStoreHooksRev5 as INTERNAL_initializeStoreHooks,
   INTERNAL_KEY_atomStateMap as KEY_atomStateMap,
   INTERNAL_KEY_atomWrite as KEY_atomWrite,
   INTERNAL_KEY_mountedMap as KEY_mountedMap,
