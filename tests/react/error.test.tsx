@@ -2,7 +2,7 @@ import { Component, StrictMode, Suspense, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAtom } from 'jotai/react'
+import { useAtom, useSetAtom } from 'jotai/react'
 import { atom } from 'jotai/vanilla'
 import { sleep } from '../test-utils.js'
 
@@ -201,6 +201,90 @@ it('can throw an initial error in async read function', async () => {
   expect(screen.getByText('loading')).toBeInTheDocument()
   await act(() => vi.advanceTimersByTimeAsync(100))
   expect(screen.getByText('Errored:')).toBeInTheDocument()
+})
+
+it('can throw an error in read function while the initial promise is pending', async () => {
+  const failAtom = atom(false)
+  const derivedAtom = atom((get) => {
+    if (get(failAtom)) {
+      throw new Error('fail')
+    }
+    return new Promise<number>(() => {})
+  })
+
+  const Counter = () => {
+    const [count] = useAtom(derivedAtom)
+    return <div>count: {count}</div>
+  }
+
+  const Controls = () => {
+    const setFail = useSetAtom(failAtom)
+    return <button onClick={() => setFail(true)}>button</button>
+  }
+
+  await act(() =>
+    render(
+      <StrictMode>
+        <ErrorBoundary>
+          <Suspense fallback="loading">
+            <Counter />
+          </Suspense>
+        </ErrorBoundary>
+        <Controls />
+      </StrictMode>,
+    ),
+  )
+  expect(screen.getByText('loading')).toBeInTheDocument()
+
+  await act(() => fireEvent.click(screen.getByText('button')))
+  expect(screen.getByText('Errored: fail')).toBeInTheDocument()
+})
+
+it('can recover from an error with the promise used before the error', async () => {
+  const failAtom = atom(false)
+  const asyncAtom = atom(async () => {
+    await sleep(100)
+    return 1
+  })
+  const derivedAtom = atom((get) => {
+    if (get(failAtom)) {
+      throw new Error('fail')
+    }
+    return get(asyncAtom)
+  })
+
+  const Counter = () => {
+    const [count] = useAtom(derivedAtom)
+    return <div>count: {count}</div>
+  }
+
+  const Controls = () => {
+    const setFail = useSetAtom(failAtom)
+    return <button onClick={() => setFail((prev) => !prev)}>toggle</button>
+  }
+
+  await act(() =>
+    render(
+      <StrictMode>
+        <ErrorBoundary>
+          <Suspense fallback="loading">
+            <Counter />
+          </Suspense>
+        </ErrorBoundary>
+        <Controls />
+      </StrictMode>,
+    ),
+  )
+
+  await act(() => fireEvent.click(screen.getByText('toggle')))
+  expect(screen.getByText('Errored: fail')).toBeInTheDocument()
+
+  await act(() => fireEvent.click(screen.getByText('toggle')))
+  await act(() => fireEvent.click(screen.getByText('retry')))
+  expect(screen.getByText('loading')).toBeInTheDocument()
+
+  await act(() => vi.advanceTimersByTimeAsync(100))
+  expect(screen.getByText('count: 1')).toBeInTheDocument()
 })
 
 it('can throw an error in async read function', async () => {

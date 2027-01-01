@@ -22,18 +22,25 @@ export const createContinuablePromise = <T>(
   let continuablePromise = continuablePromiseMap.get(promise)
   if (!continuablePromise) {
     continuablePromise = new Promise<T>((resolve, reject) => {
-      let curr = promise
+      let curr: PromiseLike<T> | undefined = promise
       const onFulfilled = (me: PromiseLike<T>) => (v: T) => {
         if (curr === me) {
+          curr = undefined
           resolve(v)
         }
       }
       const onRejected = (me: PromiseLike<T>) => (e: unknown) => {
         if (curr === me) {
+          curr = undefined
           reject(e)
         }
       }
       const onAbort = () => {
+        if (!curr) {
+          return
+        }
+        continuablePromiseMap.delete(curr)
+        curr = undefined
         try {
           const nextValue = getValue()
           if (isPromiseLike(nextValue)) {
