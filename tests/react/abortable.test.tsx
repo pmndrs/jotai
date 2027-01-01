@@ -1,8 +1,9 @@
 import { StrictMode, Suspense, useState } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAtomValue, useSetAtom } from 'jotai/react'
-import { atom } from 'jotai/vanilla'
+import { Provider, useAtomValue, useSetAtom } from 'jotai/react'
+import { atom, createStore } from 'jotai/vanilla'
+import type { Atom } from 'jotai/vanilla'
 import { sleep } from '../test-utils.js'
 
 beforeEach(() => {
@@ -312,6 +313,94 @@ describe('abortable atom test', () => {
       expect(screen.getByText('loading')).toBeInTheDocument()
       await act(() => vi.advanceTimersByTimeAsync(200))
       expect(screen.getByText('user: 2')).toBeInTheDocument()
+    })
+  })
+
+  describe('with a shared promise', () => {
+    const UserName = ({ userAtom }: { userAtom: Atom<Promise<string>> }) => (
+      <>{useAtomValue(userAtom)}</>
+    )
+
+    it('shows the right value after another atom moves to a new promise', async () => {
+      const aliceAtom = atom(async () => {
+        await sleep(100)
+        return 'Alice'
+      })
+      const bobAtom = atom(async () => {
+        await sleep(200)
+        return 'Bob'
+      })
+      const isBobAtom = atom(false)
+      const currentUserAtom = atom((get) =>
+        get(get(isBobAtom) ? bobAtom : aliceAtom),
+      )
+
+      const Controls = () => {
+        const setIsBob = useSetAtom(isBobAtom)
+        return <button onClick={() => setIsBob(true)}>button</button>
+      }
+
+      await act(() =>
+        render(
+          <StrictMode>
+            <div>
+              current:{' '}
+              <Suspense fallback="loading">
+                <UserName userAtom={currentUserAtom} />
+              </Suspense>
+            </div>
+            <div>
+              first:{' '}
+              <Suspense fallback="loading">
+                <UserName userAtom={aliceAtom} />
+              </Suspense>
+            </div>
+            <Controls />
+          </StrictMode>,
+        ),
+      )
+
+      await act(() => fireEvent.click(screen.getByText('button')))
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      expect(screen.getByText('current: loading')).toBeInTheDocument()
+      expect(screen.getByText('first: Alice')).toBeInTheDocument()
+
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      expect(screen.getByText('current: Bob')).toBeInTheDocument()
+      expect(screen.getByText('first: Alice')).toBeInTheDocument()
+    })
+
+    it('shows the right value after another store moves to a new promise', async () => {
+      const alicePromise = sleep(100).then(() => 'Alice')
+      const bobPromise = sleep(200).then(() => 'Bob')
+      const isBobAtom = atom(false)
+      const userAtom = atom((get) =>
+        get(isBobAtom) ? bobPromise : alicePromise,
+      )
+      const store1 = createStore()
+      const store2 = createStore()
+
+      await act(() =>
+        render(
+          <StrictMode>
+            {[store1, store2].map((store, index) => (
+              <Provider key={index} store={store}>
+                <div>
+                  store{index + 1}:{' '}
+                  <Suspense fallback="loading">
+                    <UserName userAtom={userAtom} />
+                  </Suspense>
+                </div>
+              </Provider>
+            ))}
+          </StrictMode>,
+        ),
+      )
+
+      await act(() => store1.set(isBobAtom, true))
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      expect(screen.getByText('store1: loading')).toBeInTheDocument()
+      expect(screen.getByText('store2: Alice')).toBeInTheDocument()
     })
   })
 })

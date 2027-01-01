@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { atom, createStore } from 'jotai/vanilla'
 import type { Atom, Getter, PrimitiveAtom } from 'jotai/vanilla'
 import {
-  INTERNAL_buildStoreRev4 as INTERNAL_buildStore,
-  INTERNAL_getBuildingBlocksRev4 as INTERNAL_getBuildingBlocks,
-  INTERNAL_initializeStoreHooksRev4 as INTERNAL_initializeStoreHooks,
+  INTERNAL_buildStoreRev5 as INTERNAL_buildStore,
+  INTERNAL_getBuildingBlocksRev5 as INTERNAL_getBuildingBlocks,
+  INTERNAL_initializeStoreHooksRev5 as INTERNAL_initializeStoreHooks,
   INTERNAL_KEY_atomStateMap as KEY_atomStateMap,
   INTERNAL_KEY_storeHooks as KEY_storeHooks,
 } from 'jotai/vanilla/internals'
@@ -593,6 +593,24 @@ describe('aborting atoms', () => {
     store.set(failAtom, true)
     expect(() => store.get(derivedAtom)).toThrow('fail')
     expect(onAbort).toHaveBeenCalledOnce()
+  })
+
+  it('should not abort the signal when another atom drops the same promise', () => {
+    const isSharedAtom = atom(true)
+    const onAbort = vi.fn()
+    const store = createStore()
+    const asyncAtom = atom((_get, { signal }) => {
+      signal.addEventListener('abort', onAbort)
+      return sleep(100)
+    })
+    const derivedAtom = atom((get) =>
+      get(isSharedAtom) ? get(asyncAtom) : null,
+    )
+
+    store.sub(asyncAtom, () => {})
+    store.sub(derivedAtom, () => {})
+    store.set(isSharedAtom, false)
+    expect(onAbort).not.toHaveBeenCalled()
   })
 
   it('should not abort the signal when unsubscribed', async () => {

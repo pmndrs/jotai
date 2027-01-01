@@ -1,4 +1,4 @@
-import { INTERNAL_buildStoreRev4 as INTERNAL_buildStore } from './internals.js'
+import { INTERNAL_buildStoreRev5 as INTERNAL_buildStore } from './internals.js'
 import type { INTERNAL_Store } from './internals.js'
 
 export type Store = Pick<INTERNAL_Store, 'get' | 'set' | 'sub'>
